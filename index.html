@@ -88,6 +88,14 @@ label.ref input{width:90px;padding:0 10px}
 .ngram{font:700 17px "Inter Tight",sans-serif;margin:6px 0}.ngram small{color:var(--dim);font-weight:500;font-size:13px;margin-left:8px}
 .danger{border-color:#7a2a24;color:#ff8a80}
 [hidden]{display:none!important}
+.ktl{display:flex;gap:2px;height:46px;border-radius:8px;overflow:hidden;margin-top:6px}
+.ks{display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden;font:700 15px "Inter Tight",sans-serif;color:#fff}
+.ks.c0{background:#e8251a}.ks.c1{background:#2f6fd6}.ks.c2{background:#d68a1c}.ks.c3{background:#3c9a62}
+.ktime{display:flex;justify-content:space-between;color:var(--dim);font-size:12px;margin:4px 0 10px}
+.krow{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.krow .kt{font:500 14px "Inter Tight",sans-serif;color:var(--dim);white-space:nowrap;padding-top:2px}.krow .s{color:var(--dim);font-size:13px}
+.kc{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font:700 15px "Inter Tight",sans-serif}.kc small{color:var(--dim);font-weight:500}
+details.all{margin-top:16px;font-size:14px}
 details{margin-top:22px;color:var(--dim);font-size:14px}summary{cursor:pointer;color:var(--ink)}
 @media(max-width:720px){.grid{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -158,7 +166,7 @@ details{margin-top:22px;color:var(--dim);font-size:14px}summary{cursor:pointer;c
   </div>
   <details>
     <summary>使い方とコツ</summary>
-    <p>1曲を記録するには、解析を始めてから曲名を入れて「記録開始」を押し、曲が終わったら「記録終了して保存」を押します。記録開始のたびにキー・コード・ドラムの推定がリセットされ、その曲だけの結果がまとまります。記録はこの端末のこのブラウザに保存されます。別の端末へ移すときは「書き出し」と「読み込み」を使ってください。</p>
+    <p>1曲を記録するには、解析を始めてから曲名を入れて「記録開始」を押し、曲が終わったら「記録終了して保存」を押します。記録開始のたびにキー・コード・ドラムの推定がリセットされ、その曲だけの結果がまとまります。まとめ画面の「キーの変遷」は、前後8秒の音の分布と、その区間のコードがどのキーの音階に収まるかから区間ごとのキーを推定し、16秒未満の短い揺れは無視します。転調の直後は境目が数秒ずれることがあります。記録はこの端末のこのブラウザに保存されます。別の端末へ移すときは「書き出し」と「読み込み」を使ってください。</p>
     <p>おすすめはPCのChromeで Spotify Web Player（open.spotify.com）を別タブで再生し、「タブの音声を解析」→ そのタブを選び「タブの音声も共有する」をオンにする方法です。音がデジタルのまま届くので精度が上がります。</p>
     <p>スマホやSpotifyアプリの場合は「マイクで解析」で、スピーカーの近くに置いてください。静かな部屋ほど正確です。</p>
     <p>ドラムパターンは4/4拍子を前提に、キックが最も多く鳴る位置を1拍目とみなして並べます。直近の数小節ほど強く反映されるので、曲が変わったり展開が変わったりしたら「やり直す」を押してください。色の濃さは、そのマスで叩かれた頻度です。</p>
@@ -247,6 +255,7 @@ function loop(){
   if(rec){
     const now=ctx.currentTime;
     if(now-rec.lastP>=0.1){rec.lastP=now;rec.pitch.push(p?Math.round((69+12*Math.log2(p.f/A))*10)/10:null)}
+
     const el=now-rec.t0;$('rTime').textContent=fmt(el);
   }
   if(trail.length>600)trail.shift();
@@ -265,11 +274,10 @@ function loop(){
   }
   const fund=[];
   pk.forEach(p=>{
-    const base=fund.find(q=>{const h=p.f/q.f,hr=Math.round(h);return hr>=2&&hr<=8&&Math.abs(h-hr)<0.03*hr&&q.mag>p.mag*0.25});
-    if(base){base.mag+=p.mag*0.3;return}
-    fund.push({f:p.f,mag:p.mag});
+    // 低い音の3・5・6・7倍音に当たる弱いピークは3割だけ数える（5度・3度方向への偏りを抑える）
+    const h=fund.some(q=>{const r=p.f/q.f,n=Math.round(r);return (n===3||n===5||n===6||n===7)&&Math.abs(r-n)<0.03*n&&p.mag<q.mag*0.7});
+    fund.push(p);const m=69+12*Math.log2(p.f/A);ch[((Math.round(m)%12)+12)%12]+=p.mag*(h?0.3:1);
   });
-  fund.forEach(q=>{const m=69+12*Math.log2(q.f/A);ch[((Math.round(m)%12)+12)%12]+=q.mag});
   let mx=Math.max(...ch);
   if(mx>0){for(let i=0;i<12;i++){ch[i]/=mx;acc[i]=acc[i]*0.998+ch[i]*0.002*60}}
   const top=ch.indexOf(Math.max(...ch));
@@ -289,6 +297,10 @@ function loop(){
     $('keyjp').textContent=JPKEY[k.t]+(k.mode==='major'?'長調':'短調')+'　確からしさ '+Math.round(k.s*100)+'%';
     $('alt').textContent='次点：'+f(sc[1])+' / '+f(sc[2]);
   }
+  if(rec){
+    if(mx>0){for(let i=0;i<12;i++)rec.cb[i]+=ch[i];rec.cn++}
+    if(ctx.currentTime-rec.lastC>=1){rec.lastC+=1;const n=rec.cn||1;rec.chroma.push(Array.from(rec.cb,v=>Math.round(v/n*99)));rec.cb.fill(0);rec.cn=0}
+  }
   draw();
   drums(ctx.currentTime);
   chords(ctx.currentTime,mx>0?ch:null);
@@ -299,21 +311,27 @@ const FL=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
 const RN=['I','♭II','II','♭III','III','IV','♯IV','V','♭VI','VI','♭VII','VII'];
 const QUAL=[{s:'',iv:[0,4,7],m:0,b:1},{s:'m',iv:[0,3,7],m:1,b:1},{s:'7',iv:[0,4,7,10],m:0,b:.96},{s:'M7',iv:[0,4,7,11],m:0,b:.96},{s:'m7',iv:[0,3,7,10],m:1,b:.96}];
 const TPL=[];for(let r=0;r<12;r++)QUAL.forEach((q,qi)=>{const v=new Float32Array(12);q.iv.forEach(i=>v[(r+i)%12]=1);TPL.push({r,qi,v,n:Math.sqrt(q.iv.length)})});
-let rec=null,keyConf=0,keyT=-1,keyMin=false,cc=new Float32Array(12),cand=null,candT=0,curC=null,prog=[];
+let cbuf=[],rec=null,keyConf=0,keyT=-1,keyMin=false,cc=new Float32Array(12),cand=null,candT=0,curC=null,prog=[];
 function flatKey(kt=keyT,km=keyMin){return kt>=0&&(km?[2,7,0,5,10,3]:[5,10,3,8,1,6]).includes(kt)}
 function cName(c,kt=keyT,km=keyMin){return (flatKey(kt,km)?FL:NAMES)[c.r]+QUAL[c.qi].s}
 function cRoman(c,kt=keyT){if(kt<0)return '';const q=QUAL[c.qi],d=RN[(c.r-kt+12)%12];return (q.m?d.toLowerCase():d)+(q.s==='m'?'':q.s.replace('m',''))}
 function chords(t,ch){
-  if(!ch){cand=null;return}
+  if(!ch){cand=null;cbuf=[];return}
   for(let i=0;i<12;i++)cc[i]=cc[i]*0.9+ch[i]*0.1;
   let nn=0;for(let i=0;i<12;i++)nn+=cc[i]*cc[i];nn=Math.sqrt(nn)||1;
   let best=null,bs=-1;
   TPL.forEach(p=>{let s=0;for(let i=0;i<12;i++)s+=cc[i]*p.v[i];s=s/(nn*p.n)*QUAL[p.qi].b;if(s>bs){bs=s;best=p}});
-  if(bs<0.55){cand=null;return}
-  const id=best.r*5+best.qi;
-  if(!cand||cand.id!==id){cand={id,r:best.r,qi:best.qi};candT=t;return}
-  const hold=bpm?Math.max(0.35,60/bpm):0.5;
-  if(t-candT>=hold&&(!curC||curC.id!==id)){curC={...cand,t:candT};prog.push(curC);if(rec)rec.chords.push([Math.round((candT-rec.t0)*10)/10,cand.r,cand.qi]);if(prog.length>32)prog.shift();renderC()}
+  if(bs<0.55){cand=null;cbuf=[];return}
+  // 直近1拍ぶんの判定の多数決で確定する（根音＋長短が同じなら同じコード）
+  const id=best.r*2+QUAL[best.qi].m,hold=bpm?Math.max(0.35,60/bpm):0.5;
+  cbuf.push([t,id,best.r,best.qi]);while(cbuf.length&&cbuf[0][0]<t-hold)cbuf.shift();
+  if(t-cbuf[0][0]<hold*0.8)return;
+  const cnt={};cbuf.forEach(x=>cnt[x[1]]=(cnt[x[1]]||0)+1);
+  const [wid,wn]=Object.entries(cnt).sort((x,y)=>y[1]-x[1])[0];
+  if(wn<cbuf.length*0.7||(curC&&curC.id===+wid))return;
+  const mine=cbuf.filter(x=>x[1]===+wid),q={};mine.forEach(x=>q[x[3]]=(q[x[3]]||0)+1);
+  cand={r:mine[0][2],qi:+Object.entries(q).sort((x,y)=>y[1]-x[1])[0][0]};candT=mine[0][0];
+  {curC={id:+wid,r:cand.r,qi:cand.qi,t:candT};prog.push(curC);if(rec)rec.chords.push([Math.round((candT-rec.t0)*10)/10,cand.r,cand.qi]);if(prog.length>32)prog.shift();renderC()}
 }
 function renderC(){
   if(!curC)return;
@@ -448,7 +466,7 @@ function nLib(){$('nLib').textContent=songs.length?'('+songs.length+')':''}
 function recStart(){
   if(!an){status('先に「タブの音声を解析」か「マイクで解析」で解析を始めてください。',true);return}
   acc.fill(0);keyT=-1;keyConf=0;prog=[];curC=null;cand=null;drReset();
-  rec={t0:ctx.currentTime,lastP:0,title:$('rName').value.trim(),pitch:[],chords:[],HR:DR.map(()=>new Float32Array(16)),bpms:[]};
+  rec={t0:ctx.currentTime,lastP:0,title:$('rName').value.trim(),pitch:[],chords:[],chroma:[],cb:new Float32Array(12),cn:0,lastC:ctx.currentTime,HR:DR.map(()=>new Float32Array(16)),bpms:[]};
   $('bRec').textContent='■ 記録終了して保存';document.querySelector('.recbar').classList.add('on');
   status('記録中… 曲が終わったら「記録終了して保存」を押してください。');
 }
@@ -461,7 +479,7 @@ function recStop(){
   const bs=[...r.bpms].sort((a,b)=>a-b),bpmMed=bs.length?Math.round(bs[Math.floor(bs.length/2)]):0;
   const d=new Date();
   const song={id:Date.now().toString(36),title:r.title||'無題 '+d.toLocaleDateString('ja-JP')+' '+d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),
-    date:d.toISOString(),dur:Math.round(dur),key:{t:keyT,m:keyMin,c:Math.round(keyConf*100)},bpm:bpmMed,drums,drumHits:Math.round(r.HR.reduce((a,h)=>a+h.reduce((x,y)=>x+y,0),0)),chords:r.chords,pitch:r.pitch};
+    date:d.toISOString(),dur:Math.round(dur),key:{t:keyT,m:keyMin,c:Math.round(keyConf*100)},bpm:bpmMed,drums,drumHits:Math.round(r.HR.reduce((a,h)=>a+h.reduce((x,y)=>x+y,0),0)),chords:r.chords,pitch:r.pitch,chroma:r.chroma};
   songs.unshift(song);
   if(save()){$('rName').value='';nLib();status('「'+song.title+'」を保存しました。');show('lib');openSong(song.id)}
 }
@@ -476,13 +494,61 @@ $('tLive').onclick=()=>show('live');$('tLib').onclick=()=>show('lib');
 
 function renderLib(){
   $('lib').innerHTML=songs.length?songs.map(s=>`<button class="song" data-id="${esc(s.id)}"><b>${esc(s.title)}</b><span class="kb">${esc(keyName(s.key.t,s.key.m))}</span>
-    <span class="meta">${esc(new Date(s.date).toLocaleString('ja-JP',{dateStyle:'medium',timeStyle:'short'}))}　·　${fmt(s.dur)}　·　${s.bpm?s.bpm+' BPM':'BPM —'}　·　コード ${s.chords.length}回</span></button>`).join('')
+    <span class="meta">${esc(new Date(s.date).toLocaleString('ja-JP',{dateStyle:'medium',timeStyle:'short'}))}　·　${fmt(s.dur)}　·　${s.bpm?s.bpm+' BPM':'BPM —'}　·　コード ${cleanChords(s).length}回</span></button>`).join('')
     :'<p class="empty2">まだ記録した曲はありません。「解析」タブで解析を始め、曲名を入れて「記録開始」を押してください。</p>';
   document.querySelectorAll('.song').forEach(b=>b.onclick=()=>openSong(b.dataset.id));
 }
 
-function analyze(s){
-  const kt=s.key.t,km=s.key.m,ch=s.chords,end=s.dur;
+// キーの変遷：前後10秒の音の分布から24調の相性を出し、転調の頻度にペナルティをかけて最適な並びを求める（Viterbi）
+function keyScores(v){const o=[];for(let t=0;t<12;t++){const r=Array.from({length:12},(_,i)=>v[(i+t)%12]);o.push(pearson(r,MAJ),pearson(r,MIN))}return o}
+// コードがそのキーの音階に収まるか（主和音は重み1.5）
+const DIA_MAJ={0:'M',2:'m',4:'m',5:'M',7:'M',9:'m'},DIA_MIN={0:'m',3:'M',5:'m',7:'*',8:'M',10:'M'};
+function chordFit(c,k){const t=k>>1,mi=k&1,iv=(c.r-t+12)%12,ty=QUAL[c.qi].m?'m':'M',d=(mi?DIA_MIN:DIA_MAJ)[iv];
+  if(d===undefined||(d!=='*'&&d!==ty))return 0;return iv===0?1.5:1}
+function keyTimeline(chroma,chords){
+  const N=chroma.length;if(N<15)return [];
+  const cAt=new Array(N).fill(null);(chords||[]).forEach((c,i)=>{const e=i+1<chords.length?chords[i+1][0]:N;for(let j=Math.max(0,Math.ceil(c[0]));j<Math.min(N,e);j++)cAt[j]={r:c[1],qi:c[2]}});
+  const S=[];for(let i=0;i<N;i++){const v=new Array(12).fill(0),fit=new Array(24).fill(0);let nc=0;
+    for(let j=Math.max(0,i-8);j<=Math.min(N-1,i+8);j++){for(let k=0;k<12;k++)v[k]+=chroma[j][k];if(cAt[j]){nc++;for(let k=0;k<24;k++)fit[k]+=chordFit(cAt[j],k)}}
+    const ks=v.some(x=>x>0)?keyScores(v):new Array(24).fill(0);
+    S.push(ks.map((x,k)=>x+(nc?0.5*fit[k]/nc:0)-(k&1?0.04:0)))}  // 同じ音の長調・短調で迷ったら長調寄りに
+  const P=2.5;let dp=S[0].slice();const bk=[];
+  for(let i=1;i<N;i++){let bi=0;for(let k=1;k<24;k++)if(dp[k]>dp[bi])bi=k;
+    const nd=new Array(24),b=new Array(24);
+    for(let k=0;k<24;k++){const stay=dp[k],sw=dp[bi]-P;if(stay>=sw){nd[k]=stay+S[i][k];b[k]=k}else{nd[k]=sw+S[i][k];b[k]=bi}}
+    dp=nd;bk.push(b)}
+  let k=0;for(let j=1;j<24;j++)if(dp[j]>dp[k])k=j;
+  const path=new Array(N);path[N-1]=k;for(let i=N-2;i>=0;i--){k=bk[i][k];path[i]=k}
+  let seg=[];path.forEach((k,i)=>{const l=seg[seg.length-1];if(l&&l.k===k)l.e=i+1;else seg.push({k,s:i,e:i+1})});
+  // 16秒未満の区間は前後に吸収
+  for(let changed=true;changed;){changed=false;
+    for(let i=0;i<seg.length;i++)if(seg.length>1&&seg[i].e-seg[i].s<16){const j=i===0?1:i-1;
+      if(j<i)seg[j].e=seg[i].e;else seg[j].s=seg[i].s;seg.splice(i,1);changed=true;break}
+    seg=seg.reduce((a,x)=>{const l=a[a.length-1];if(l&&l.k===x.k)l.e=x.e;else a.push(x);return a},[])}
+  return seg.map(x=>{let sc=0;for(let i=x.s;i<x.e;i++)sc+=S[i][x.k];return {t:x.k>>1,m:!!(x.k&1),s:x.s,e:x.e}});
+}
+function modName(a,b){
+  const d=(b.t-a.t+12)%12;
+  if(a.t===b.t)return '同主調へ';
+  if(!a.m&&b.m&&d===9||a.m&&!b.m&&d===3)return '平行調へ';
+  if(a.m===b.m&&d===7)return '属調へ（5度上）';
+  if(a.m===b.m&&d===5)return '下属調へ（4度上）';
+  const up=d<=6?d:d-12;return (up>0?'半音'+up+'つ上へ':'半音'+(-up)+'つ下へ').replace('半音2つ','全音').replace('半音1つ','半音');
+}
+function cleanChords(s){
+  const minLen=s.bpm?45/s.bpm:0.4,out=[];
+  s.chords.forEach((c,i)=>{const len=(i+1<s.chords.length?s.chords[i+1][0]:s.dur)-c[0];if(len<minLen)return;
+    const l=out[out.length-1];if(l&&l[1]===c[1]&&QUAL[l[2]].m===QUAL[c[2]].m)return;out.push(c)});
+  return out;
+}
+function analyze(s0){
+  const s={...s0,chords:cleanChords(s0)};
+  const seg=s.chroma?keyTimeline(s.chroma,s.chords):[];
+  let kt=s.key.t,km=s.key.m;
+  if(seg.length){const tot={};seg.forEach(x=>{const id=x.t*2+(x.m?1:0);tot[id]=(tot[id]||0)+x.e-x.s});const best=+Object.entries(tot).sort((a,b)=>b[1]-a[1])[0][0];kt=best>>1;km=!!(best&1)}
+  const ch=s.chords,end=s.dur;
+  const segTop=seg.map(x=>{const d={};ch.forEach((c,i)=>{const st=Math.max(c[0],x.s),en=Math.min(i+1<ch.length?ch[i+1][0]:end,x.e);if(en>st){const id=c[1]*5+c[2];d[id]=(d[id]||0)+en-st}});
+    const tt=Object.values(d).reduce((a,y)=>a+y,0)||1;return Object.entries(d).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([id,v])=>({c:{r:Math.floor(id/5),qi:id%5},p:v/tt}))});
   const dur={};ch.forEach((c,i)=>{const id=c[1]*5+c[2],len=(i+1<ch.length?ch[i+1][0]:end)-c[0];dur[id]=(dur[id]||0)+Math.max(0,len)});
   const tot=Object.values(dur).reduce((a,x)=>a+x,0)||1;
   const top=Object.entries(dur).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id,v])=>({c:{r:Math.floor(id/5),qi:id%5},p:v/tot}));
@@ -491,7 +557,7 @@ function analyze(s){
   const v=s.pitch.filter(x=>x!=null).sort((a,b)=>a-b);
   const lo=v.length>20?Math.round(v[Math.floor(v.length*.05)]):null,hi=v.length>20?Math.round(v[Math.floor(v.length*.95)]):null;
   const pcs=new Array(12).fill(0);v.forEach(m=>pcs[((Math.round(m)%12)+12)%12]++);
-  return {kt,km,top,grams,lo,hi,pcs,voiced:v.length};
+  return {kt,km,top,grams,lo,hi,pcs,voiced:v.length,seg,segTop,chords:s.chords};
 }
 const nm=m=>NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1);
 
@@ -508,19 +574,26 @@ function openSong(id){
     <h2>${esc(s.title)}</h2>
     <p class="sub" style="margin:0">${esc(new Date(s.date).toLocaleString('ja-JP',{dateStyle:'long',timeStyle:'short'}))}　·　記録 ${fmt(s.dur)}</p>
     <div class="stats">
-      <div class="card"><p class="k">キー</p><div class="v">${esc(keyName(kt,km))}</div><div class="s">${esc(keyJp(kt,km))}${kt>=0?'　確からしさ '+s.key.c+'%':''}</div></div>
+      <div class="card"><p class="k">キー</p><div class="v">${esc(keyName(kt,km))}</div><div class="s">${esc(keyJp(kt,km))}${a.seg.length>1?'　転調 '+(a.seg.length-1)+'回':a.seg.length?'　転調なし':''}</div></div>
       <div class="card"><p class="k">テンポ</p><div class="v">${s.bpm||'—'} <small style="font-size:14px;color:var(--dim)">BPM</small></div><div class="s">記録中の推定の中央値</div></div>
       <div class="card"><p class="k">主旋律の音域</p><div class="v">${a.lo!=null?nm(a.lo)+'–'+nm(a.hi):'—'}</div><div class="s">${a.lo!=null?(a.hi-a.lo)+'半音（極端な5%ずつを除く）':'単音が取れませんでした'}</div></div>
-      <div class="card"><p class="k">コードの変化</p><div class="v">${s.chords.length}<small style="font-size:14px;color:var(--dim)"> 回</small></div><div class="s">種類 ${new Set(s.chords.map(c=>c[1]*5+c[2])).size}</div></div>
+      <div class="card"><p class="k">使われたコード</p><div class="v">${new Set(a.chords.map(c=>c[1]*5+c[2])).size}<small style="font-size:14px;color:var(--dim)"> 種類</small></div><div class="s">主に ${esc(a.top.slice(0,3).map(t=>cn(t.c)).join('・'))||'—'}</div></div>
     </div>
     <div class="card"><p class="k">主旋律の軌跡（曲全体）</p><div class="fig"><canvas id="dcv"></canvas></div>
       <p class="k" style="margin-top:14px">よく使われた音</p>${porder.filter(o=>o.n).map(o=>`<div class="hbar"><span>${NAMES[o.i]}（${DO[o.i]}）</span><i style="width:${o.n/pmx*100}%"></i><span>${Math.round(o.n/(a.voiced||1)*100)}%</span></div>`).join('')||'<p class="empty2">データなし</p>'}</div>
-    <div class="card" style="margin-top:16px"><p class="k">コード進行（${s.chords.length}回の変化）</p>
-      <div class="prog">${s.chords.map(c=>{const o={r:c[1],qi:c[2]};return `<div class="c" title="${fmt(c[0])}"><b>${esc(cn(o))}</b><span>${esc(cr(o))||'&nbsp;'}</span></div>`}).join('')||'<span class="empty">コードは検出されませんでした。</span>'}</div>
-      <p class="k" style="margin-top:18px">よく使われたコード（鳴っていた時間の割合）</p>
+    <div class="card" style="margin-top:16px"><p class="k">キーの変遷</p>
+      ${a.seg.length?`<div class="ktl">${a.seg.map((x,i)=>`<div class="ks c${i%4}" style="flex:${x.e-x.s}"><b>${esc((flatKey(x.t,x.m)?FL:NAMES)[x.t]+(x.m?'m':''))}</b></div>`).join('')}</div>
+      <div class="ktime"><span>0:00</span><span>${fmt(s.dur)}</span></div>
+      ${a.seg.map((x,i)=>`<div class="krow"><div class="kt">${fmt(x.s)}–${fmt(x.e)}</div><div><b>${esc(keyName(x.t,x.m))}</b>　<span class="s">${esc(keyJp(x.t,x.m))}${i?'　· '+esc(modName(a.seg[i-1],x)):''}</span>
+        <div class="kc">${a.segTop[i].map(t=>`<span>${esc(cName(t.c,x.t,x.m))} <small>${esc(cRoman(t.c,x.t))}</small></span>`).join('')||'<span class="s">コードなし</span>'}</div></div></div>`).join('')}`
+      :'<p class="sub" style="margin:4px 0">この記録にはキーの変遷のデータがありません（15秒以上の記録で、この機能の追加後に記録した曲が対象です）。</p>'}
+    </div>
+    <div class="card" style="margin-top:16px"><p class="k">よく使われたコード（鳴っていた時間の割合・ローマ数字は ${esc(keyName(kt,km))} 基準）</p>
       ${a.top.map(t=>`<div class="hbar"><span>${esc(cn(t.c))} <small style="color:var(--dim)">${esc(cr(t.c))}</small></span><i style="width:${t.p/a.top[0].p*100}%"></i><span>${Math.round(t.p*100)}%</span></div>`).join('')||'<p class="empty2">データなし</p>'}
       <p class="k" style="margin-top:18px">繰り返し出てきた4コードの進行</p>
       ${a.grams.map(g=>`<div class="ngram">${g.cs.map(c=>esc(cn(c))).join(' → ')}<small>${esc(g.cs.map(cr).join(' – '))}　×${g.n}</small></div>`).join('')||'<p class="sub" style="margin:4px 0">2回以上繰り返された4コードの並びはありませんでした。</p>'}
+      <details class="all"><summary>すべてのコード変化を表示（${a.chords.length}回）</summary>
+        <div class="prog" style="margin-top:12px">${a.chords.map(c=>{const o={r:c[1],qi:c[2]};return `<div class="c" title="${fmt(c[0])}"><b>${esc(cn(o))}</b><span>${esc(cr(o))||'&nbsp;'}</span></div>`}).join('')||'<span class="empty">コードは検出されませんでした。</span>'}</div></details>
     </div>
     <div class="card" style="margin-top:16px"><p class="k">ドラムパターン（曲全体を1小節に重ねた結果）</p>${drumsHTML}<pre class="ptxt">BPM ${s.bpm||'—'}  (4/4, 16分)\n    1    2    3    4\n${esc(dtxt)}</pre></div>
     <div class="dbtn" style="margin-top:16px"><button id="dCopy">まとめをテキストでコピー</button><button id="dRen">曲名を変更</button><button id="dDel" class="danger">この記録を削除</button></div>
@@ -529,7 +602,7 @@ function openSong(id){
   $('libList').hidden=true;el.hidden=false;window.scrollTo(0,0);
   $('dBack').onclick=()=>show('lib');
   drawSong(s);new ResizeObserver(()=>drawSong(s)).observe($('dcv'));
-  const text=()=>`${s.title}\n${new Date(s.date).toLocaleString('ja-JP')} / ${fmt(s.dur)}\nKey: ${keyName(kt,km)}（${keyJp(kt,km)}） / BPM ${s.bpm||'—'}\n音域: ${a.lo!=null?nm(a.lo)+'–'+nm(a.hi):'—'}\n\nコード進行:\n${s.chords.map(c=>cn({r:c[1],qi:c[2]})).join(' | ')}\n${s.chords.map(c=>cr({r:c[1],qi:c[2]})||'?').join(' | ')}\n\nよく使われたコード: ${a.top.map(t=>cn(t.c)+' '+Math.round(t.p*100)+'%').join(', ')}\n\nドラム (BPM ${s.bpm||'—'}):\n    1    2    3    4\n${dtxt}`;
+  const text=()=>`${s.title}\n${new Date(s.date).toLocaleString('ja-JP')} / ${fmt(s.dur)}\nKey: ${keyName(kt,km)}（${keyJp(kt,km)}） / BPM ${s.bpm||'—'}\n音域: ${a.lo!=null?nm(a.lo)+'–'+nm(a.hi):'—'}\n\nキーの変遷:\n${a.seg.map((x,i)=>fmt(x.s)+'–'+fmt(x.e)+'  '+keyName(x.t,x.m)+(i?'（'+modName(a.seg[i-1],x)+'）':'')+'  主なコード: '+a.segTop[i].map(t=>cName(t.c,x.t,x.m)+'('+cRoman(t.c,x.t)+')').join(' ')).join('\n')||'—'}\n\n繰り返された進行: ${a.grams.map(g=>g.cs.map(cn).join('→')+' ×'+g.n).join(' / ')||'—'}\n\nよく使われたコード: ${a.top.map(t=>cn(t.c)+' '+Math.round(t.p*100)+'%').join(', ')}\n\nドラム (BPM ${s.bpm||'—'}):\n    1    2    3    4\n${dtxt}`;
   $('dCopy').onclick=async()=>{try{await navigator.clipboard.writeText(text());$('dCopy').textContent='コピーしました'}catch(e){$('dCopy').textContent='コピーできませんでした'}setTimeout(()=>$('dCopy').textContent='まとめをテキストでコピー',1500)};
   $('dRen').onclick=()=>{$('dRenBox').hidden=false;$('dRenIn').value=s.title;$('dRenIn').focus()};
   $('dRenOk').onclick=()=>{const v=$('dRenIn').value.trim();if(v){s.title=v;save();openSong(s.id)}};
